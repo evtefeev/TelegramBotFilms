@@ -1,16 +1,16 @@
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.filters.callback_data import CallbackData
-
+from aiogram.types import InlineKeyboardButton
+from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 
 class FilmCallback(CallbackData, prefix="films", sep=","):
     id: int
     name: str
-    
-    
+    action: str
 
 
-def films_keyboard_markup(films_list:list[dict], offset:int|None = None, skip:int|None = None):
+def films_keyboard_markup(films_list: list[dict], offset: int | None = None, skip: int | None = None):
     """
     Створює клавіатуру на основі отриманого списку фільмів
     Приклад використання
@@ -22,17 +22,29 @@ def films_keyboard_markup(films_list:list[dict], offset:int|None = None, skip:in
 
     # Створюємо та налаштовуємо клавіатуру
     builder = InlineKeyboardBuilder()
-    builder.adjust(1, repeat=True)
 
     for index, film_data in enumerate(films_list):
-        # Створюємо об'єкт CallbackData
-        print(film_data)
-        callback_data = FilmCallback(id=index, **film_data)
-        # Додаємо кнопку до клавіатури
-        builder.button(
-            text=f"{callback_data.name}",
-            callback_data=callback_data.pack()
+        # INFO — длинная кнопка
+        info_cb = FilmCallback(id=index, action="info", **film_data)
+        builder.row(
+            InlineKeyboardButton(
+                text=info_cb.name,
+                callback_data=info_cb.pack()
+            ))
+
+        # EDIT / DELETE — короткие в одной строке
+        edit_cb = FilmCallback(id=index, action="edit", **film_data)
+        delete_cb = FilmCallback(id=index, action="delete", **film_data)
+
+        builder.row(
+            InlineKeyboardButton(
+                text="edit",
+                callback_data=edit_cb.pack()
+            ),
+            InlineKeyboardButton(
+                text="delete",
+                callback_data=delete_cb.pack()),
+            width=2
         )
-    # Повертаємо клавіатуру у вигляді InlineKeyboardMarkup
-    builder.adjust(1, repeat=True)
+
     return builder.as_markup()

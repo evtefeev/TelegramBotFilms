@@ -1,5 +1,6 @@
 import requests
 
+
 def save_image(url, path="file.jpg", headers=None, timeout=15, chunk_size=8192):
     headers = headers or {"User-Agent": "Mozilla/5.0"}
 
