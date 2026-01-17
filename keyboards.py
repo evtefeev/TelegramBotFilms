@@ -7,7 +7,6 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 class FilmCallback(CallbackData, prefix="films", sep=","):
     id: int
     name: str
-    action: str
 
 
 def films_keyboard_markup(films_list: list[dict], offset: int | None = None, skip: int | None = None):
@@ -24,27 +23,11 @@ def films_keyboard_markup(films_list: list[dict], offset: int | None = None, ski
     builder = InlineKeyboardBuilder()
 
     for index, film_data in enumerate(films_list):
-        # INFO — длинная кнопка
-        info_cb = FilmCallback(id=index, action="info", **film_data)
+        info_cb = FilmCallback(id=index, **film_data)
         builder.row(
             InlineKeyboardButton(
                 text=info_cb.name,
                 callback_data=info_cb.pack()
             ))
-
-        # EDIT / DELETE — короткие в одной строке
-        edit_cb = FilmCallback(id=index, action="edit", **film_data)
-        delete_cb = FilmCallback(id=index, action="delete", **film_data)
-
-        builder.row(
-            InlineKeyboardButton(
-                text="edit",
-                callback_data=edit_cb.pack()
-            ),
-            InlineKeyboardButton(
-                text="delete",
-                callback_data=delete_cb.pack()),
-            width=2
-        )
 
     return builder.as_markup()

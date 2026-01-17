@@ -1,13 +1,12 @@
 import asyncio
 import logging
-import sys
 from aiogram import Bot, Dispatcher, html
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.types import Message, CallbackQuery
-from commands import BOT_COMMANDS, FILMS_COMMAND
+from commands import BOT_COMMANDS, FILMS_COMMAND, FILM_EDIT_COMMAND
 
-from data import edit_film, get_films, add_film, delete_film
+from data import *
 from external import async_log_function_call
 from functions import save_image
 from keyboards import films_keyboard_markup, FilmCallback
@@ -37,7 +36,13 @@ dp = Dispatcher()
 @async_log_function_call
 async def films_list(message: Message) -> None:
     # logging.info(message.chat.username + " films_list")
-    data = get_films()
+    data = get_films(str(message.chat.id))
+    if not data:
+        await message.answer(
+            f"У вас поки що не має збережених фільмів.\nНатисніть /create_film щоб додати новий."
+        )
+        return
+
     markup = films_keyboard_markup(films_list=data)
     await message.answer(
         f"Перелік фільмів. Натисніть на назву фільму для отримання деталей.",
@@ -50,29 +55,22 @@ async def films_list(message: Message) -> None:
 async def callb_film(callback: CallbackQuery, callback_data: FilmCallback, state: FSMContext) -> None:
     print(callback_data)
     film_id = callback_data.id
-    film_data = get_films(film_id=film_id)
+    film_data = get_films(str(callback.message.chat.id), film_id=film_id)
     film = Film(**film_data)
 
-    if callback_data.action == "info":
-        text = f"Фільм: {film.name}\n" \
-            f"Опис: {film.description}\n" \
-            f"Рейтинг: {film.rating}\n" \
-            f"Жанр: {film.genre}\n" \
-            f"Актори: {', '.join(film.actors)}\n"
+    text = f"Фільм: {film.name}\n" \
+        f"Опис: {film.description}\n" \
+        f"Рейтинг: {film.rating}\n" \
+        f"Жанр: {film.genre}\n" \
+        f"Актори: {', '.join(film.actors)}\n"
 
-        await callback.message.answer_photo(
-            caption=text,
-            photo=FSInputFile(
-                save_image(film.poster),
-                filename=f"{film.name}_poster.{film.poster.split('.')[-1]}"
-            )
+    await callback.message.answer_photo(
+        caption=text,
+        photo=FSInputFile(
+            save_image(film.poster),
+            filename=f"{film.name}_poster.{film.poster.split('.')[-1]}"
         )
-    if callback_data.action == "edit":
-        await state.set_state(MovieStates.edit_query)
-        await get_edit_query(callback.message, state, film=film)
-    if callback_data.action == "delete":
-        await state.set_state(MovieStates.delete_query)
-        await get_delete_query(callback.message, state, film=film)
+    )
 
 
 @dp.message(FILM_CREATE_COMMAND)
@@ -154,7 +152,7 @@ async def film_actors(message: Message, state: FSMContext) -> None:
 async def film_poster(message: Message, state: FSMContext) -> None:
     data = await state.update_data(poster=message.text)
     film = Film(**data)
-    add_film(film.model_dump())
+    add_film(str(message.chat.id), film.model_dump())
     await state.clear()
     await message.answer(
         f"Фільм збережено \n Натисніть /films для перегляду списку",
@@ -182,7 +180,7 @@ async def search_movie(message: Message, state: FSMContext):
 @async_log_function_call
 async def get_search_query(message: Message, state: FSMContext):
     query = message.text.lower()
-    films = get_films()
+    films = get_films(str(message.chat.id))
     results = [film for film in films if query in film['name'].lower()]
 
     if results:
@@ -205,7 +203,7 @@ async def filter_movies(message: Message, state: FSMContext):
 @dp.message(MovieStates.filter_criteria)
 @async_log_function_call
 async def get_filter_criteria(message: Message, state: FSMContext):
-    films = get_films()
+    films = get_films(str(message.chat.id))
     criteria = message.text.lower()
     filtered = list(filter(
         lambda film: criteria in film['genre'].lower() == criteria, films
@@ -230,15 +228,12 @@ async def delete_movie(message: Message, state: FSMContext):
 
 @dp.message(MovieStates.delete_query)
 @async_log_function_call
-async def get_delete_query(message: Message, state: FSMContext, film = None):
-    films = get_films()
-    if not film:
-        film_to_delete = message.text.lower()
-    else:
-        film_to_delete = film.name.lower()
+async def get_delete_query(message: Message, state: FSMContext):
+    films = get_films(str(message.chat.id))
+    film_to_delete = film.name.lower()
     for film in films:
         if film_to_delete == film['name'].lower():
-            delete_film(film)
+            delete_film(str(message.chat.id), film)
             await message.reply(f"Фільм '{film['name']}' видалено.")
             await state.clear()
             return
@@ -255,13 +250,9 @@ async def edit_movie(message: Message, state: FSMContext):
 
 
 @dp.message(MovieStates.edit_query)
-@async_log_function_call
-async def get_edit_query(message: Message, state: FSMContext, film=None):
-    if not film:
-        film_to_edit = message.text.lower()
-    else:
-        film_to_edit = film.name.lower()
-    films = get_films()
+async def get_edit_query(message: Message, state: FSMContext):
+    film_to_edit = message.text.lower()
+    films = get_films(str(message.chat.id))
     for film in films:
         if film_to_edit == film['name'].lower():
             await state.update_data(film=film)
@@ -278,7 +269,7 @@ async def update_description(message: Message, state: FSMContext):
     data = await state.get_data()
     film = data['film']
     film['description'] = message.text
-    edit_film(film)
+    edit_film(str(message.chat.id), film)
     await message.reply(f"Фільм '{film['name']}' оновлено.")
     await state.clear()
 
@@ -293,5 +284,5 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)#, filename="log.txt")
+    logging.basicConfig(level=logging.INFO, filename="log.txt")
     asyncio.run(main())
